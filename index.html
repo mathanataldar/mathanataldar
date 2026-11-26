@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<title>جرد المخزون</title>
+<style>
+:root{--bg:#f3f5f2;--ink:#14231c;--card:#fff;--line:#d5dcd6;--g:#2a9d57;--o:#f0a020;--r:#d9433f}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:Tahoma,"Noto Naskh Arabic","Segoe UI",Arial,sans-serif}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;align-items:center;gap:16px;padding:14px 20px;background:var(--ink);color:#fff;min-height:76px}
+header h1{margin:0;font-size:28px;flex:1}
+.back{background:#fff;color:var(--ink);border:0;border-radius:16px;font-size:34px;width:72px;height:56px}
+.badge{background:var(--o);color:#14231c;border-radius:20px;padding:6px 14px;font-size:20px;font-weight:700}
+main{padding:20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:18px}
+.tile{position:relative;border:0;border-radius:24px;background:var(--c,#fff);color:#fff;min-height:210px;padding:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font:inherit;box-shadow:0 4px 0 rgba(0,0,0,.18)}
+.tile:active{transform:translateY(3px);box-shadow:none}
+.tile .ic{font-size:84px;line-height:1}
+.tile img{width:120px;height:120px;object-fit:cover;border-radius:18px;background:#fff}
+.tile .ar{font-size:30px;font-weight:700}
+.tile .en{font-size:16px;opacity:.85}
+.tile .cnt{position:absolute;top:10px;left:12px;background:#fff;color:var(--ink);border-radius:14px;padding:2px 12px;font-size:20px;font-weight:700}
+.item{background:var(--card);color:var(--ink);border:6px solid var(--line)}
+.item.plenty{border-color:var(--g)}.item.low{border-color:var(--o)}.item.finished{border-color:var(--r)}
+.dot{position:absolute;top:10px;left:12px;width:34px;height:34px;border-radius:50%;background:var(--line)}
+.plenty .dot{background:var(--g)}.low .dot{background:var(--o)}.finished .dot{background:var(--r)}
+.hero{display:flex;flex-direction:column;align-items:center;gap:6px;margin-bottom:22px}
+.hero .ic{font-size:110px;line-height:1}.hero img{width:170px;height:170px;object-fit:cover;border-radius:24px}
+.hero .ar{font-size:44px;font-weight:700}
+.row{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.st{border:0;border-radius:28px;color:#fff;min-height:290px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;font:inherit;font-size:40px;font-weight:700;box-shadow:0 5px 0 rgba(0,0,0,.2)}
+.st:active{transform:translateY(4px);box-shadow:none}
+.st.plenty{background:var(--g)}.st.low{background:var(--o);color:#14231c}.st.finished{background:var(--r)}
+.jar{width:96px;height:120px;border:7px solid currentColor;border-radius:16px 16px 28px 28px;position:relative;overflow:hidden}
+.jar i{position:absolute;inset:auto 0 0 0;height:var(--l);background:currentColor}
+.ok{position:fixed;inset:0;display:none;align-items:center;justify-content:center;font-size:200px;color:#fff;z-index:9}
+.ok.show{display:flex}
+.list{display:flex;flex-direction:column;gap:10px;max-width:760px}
+.li{display:flex;align-items:center;gap:16px;background:#fff;border-radius:16px;padding:12px 18px;font-size:26px;border-inline-start:14px solid var(--c)}
+.li .ic{font-size:40px}
+.note{font-size:18px;color:#5b6b62;margin:16px 0}
+</style>
+</head>
+<body>
+<header><button class="back" id="back" hidden>&#10140;</button><h1 id="title">جرد المخزون</h1><span class="badge" id="pend" hidden></span></header>
+<main id="app"></main>
+<div class="ok" id="ok">&#10003;</div>
+<script>
+// 1) Paste your Google Apps Script web app URL between the quotes. Leave empty for demo mode.
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzR_llPfGLhmcVU4CLjLJVB7Il2E2uq54xmxniswJkWoGordbBJXL8cneu0EI1vvOui/exec";
+
+const CATS = [
+ {ar:"بهارات",en:"Spices",ic:"🌶️",c:"#c0392b",items:[["فلفل أسود","Black pepper","⚫"],["كمون","Cumin","🌿"],["كركم","Turmeric","🟠"]]},
+ {ar:"مكسرات",en:"Nuts",ic:"🥜",c:"#a9671d",items:[["كاجو","Cashew","🥜"],["لوز","Almond","🌰"],["فستق","Pistachio","🟢"]]},
+ {ar:"قهوة",en:"Coffee",ic:"☕",c:"#5b3a29",items:[["قهوة عربية","Arabic coffee","☕"],["هيل","Cardamom","🌱"],["زعفران","Saffron","🌸"]]},
+ {ar:"مواد معبأة",en:"Packaged",ic:"📦",c:"#1f6f78",items:[["رز","Rice","🍚"],["شاي","Tea","🍵"]]}
+];
+const ST = {plenty:{ar:"كثير",l:"100%"},low:{ar:"قليل",l:"40%"},finished:{ar:"خلّص",l:"0%"}};
+const $ = s => document.querySelector(s), app = $("#app");
+const today = () => new Date().toISOString().slice(0,10);
+const jget = (k,d) => { try { return JSON.parse(localStorage.getItem(k)) || d } catch(e){ return d } };
+const jset = (k,v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch(e){} };
+let data = jget("items_cache", null) || CATS, view = "home", ci = 0, it = null;
+let done = jget("st_"+today(), {});
+
+function speak(t){ try{ speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang="ar-SA"; u.rate=.85; speechSynthesis.speak(u) }catch(e){} }
+let ac; function tone(seq){ try{ ac = ac || new (window.AudioContext||window.webkitAudioContext)(); let t = ac.currentTime;
+ seq.forEach(([f,d,w]) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = w||"sine"; o.frequency.value = f; o.connect(g); g.connect(ac.destination);
+  g.gain.setValueAtTime(.25,t); g.gain.exponentialRampToValueAtTime(.001,t+d); o.start(t); o.stop(t+d); t += d*.9 }) }catch(e){} }
+const SND = {plenty:[[523,.15],[784,.3]], low:[[440,.35]], finished:[[220,.25,"sawtooth"],[165,.4,"sawtooth"]]};
+
+function jar(k){ return `<div class="jar"><i style="--l:${ST[k].l}"></i></div>` }
+function pic(x,cls){ return x[3] ? `<img src="${x[3]}" alt="">` : `<span class="${cls||'ic'}">${x[2]}</span>` }
+
+function render(){
+ $("#back").hidden = view === "home";
+ if (view === "home"){
+  $("#title").textContent = "جرد المخزون";
+  app.innerHTML = `<div class="grid">` + data.map((c,i) => {
+   const n = c.items.filter(x => done[x[1]]).length;
+   return `<button class="tile" style="--c:${c.c}" data-c="${i}"><span class="cnt">${n}/${c.items.length}</span><span class="ic">${c.ic}</span><span class="ar">${c.ar}</span><span class="en">${c.en}</span></button>` }).join("") +
+   `</div><p class="note">${SCRIPT_URL ? "" : "Demo mode: no Google Sheet connected yet. Entries stay on this tablet. / وضع تجريبي"}</p>`;
+  app.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { ci = +b.dataset.c; speak(data[ci].ar); view = "cat"; render() });
+ } else if (view === "cat"){
+  const c = data[ci]; $("#title").textContent = c.ar;
+  app.innerHTML = `<div class="grid">` + c.items.map((x,i) =>
+   `<button class="tile item ${done[x[1]]||""}" data-i="${i}"><span class="dot"></span>${pic(x)}<span class="ar">${x[0]}</span><span class="en">${x[1]}</span></button>`).join("") + `</div>`;
+  app.querySelectorAll("[data-i]").forEach(b => b.onclick = () => { it = c.items[+b.dataset.i]; speak(it[0]); view = "item"; render() });
+ } else if (view === "item"){
+  $("#title").textContent = data[ci].ar;
+  app.innerHTML = `<div class="hero">${pic(it)}<span class="ar">${it[0]}</span></div><div class="row">` +
+   Object.keys(ST).map(k => `<button class="st ${k}" data-s="${k}">${jar(k)}<span>${ST[k].ar}</span></button>`).join("") + `</div>`;
+  app.querySelectorAll("[data-s]").forEach(b => b.onclick = () => save(b.dataset.s));
+ } else if (view === "owner"){
+  $("#title").textContent = "Owner view / للمالك";
+  const rows = [], todo = [];
+  data.forEach(c => c.items.forEach(x => { const s = done[x[1]]; if (!s) todo.push(x[1]); else if (s !== "plenty") rows.push([x,s]) }));
+  const col = {low:"var(--o)",finished:"var(--r)"};
+  app.innerHTML = `<h2>Needs buying / يحتاج شراء (${rows.length})</h2><div class="list">` +
+   (rows.map(([x,s]) => `<div class="li" style="--c:${col[s]}"><span class="ic">${x[2]}</span>${x[0]} · ${x[1]} · ${ST[s].ar}</div>`).join("") || "<p class='note'>Nothing low today.</p>") +
+   `</div><p class="note">Not checked yet today: ${todo.length ? todo.join(", ") : "none"}</p>`;
+ }
+}
+
+function save(s){
+ const c = data[ci]; done[it[1]] = s; jset("st_"+today(), done);
+ tone(SND[s]); speak(ST[s].ar);
+ const ok = $("#ok"); ok.style.background = `var(--${s==="plenty"?"g":s==="low"?"o":"r"})`; ok.classList.add("show");
+ enqueue({time:new Date().toISOString(), category:c.en, item:it[1], itemAr:it[0], status:s, statusAr:ST[s].ar});
+ setTimeout(() => { ok.classList.remove("show"); view = "cat"; render() }, 900);
+}
+
+function enqueue(e){ if (!SCRIPT_URL){ const l = jget("demo_log",[]); l.push(e); jset("demo_log",l); return }
+ const q = jget("queue",[]); q.push(e); jset("queue",q); flush() }
+async function flush(){
+ let q = jget("queue",[]);
+ while (q.length){
+  try { await fetch(SCRIPT_URL, {method:"POST", mode:"no-cors", headers:{"Content-Type":"text/plain"}, body:JSON.stringify(q[0])}); q.shift(); jset("queue",q) }
+  catch(e){ break }
+ }
+ const p = $("#pend"); p.hidden = !q.length; p.textContent = q.length + " ⏳";
+}
+async function loadItems(){
+ if (!SCRIPT_URL) return;
+ try {
+  const r = await (await fetch(SCRIPT_URL + "?action=items")).json(), m = {};
+  r.forEach(x => { (m[x.categoryEn] = m[x.categoryEn] || {ar:x.categoryAr,en:x.categoryEn,ic:x.categoryIcon,c:x.color||"#1f6f78",items:[]}).items.push([x.itemAr,x.itemEn,x.icon,x.photo||""]) });
+  const d = Object.values(m); if (d.length){ data = d; jset("items_cache", d); render() }
+ } catch(e){}
+}
+
+$("#back").onclick = () => { view = view === "item" ? "cat" : "home"; render() };
+let hold; const h1 = $("#title");
+h1.onpointerdown = () => { hold = setTimeout(() => { view = "owner"; render() }, 900) };
+["pointerup","pointerleave"].forEach(ev => h1.addEventListener(ev, () => clearTimeout(hold)));
+addEventListener("online", flush);
+render(); loadItems(); if (SCRIPT_URL) flush();
+</script>
+</body>
+</html>
